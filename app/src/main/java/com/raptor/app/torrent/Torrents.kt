@@ -74,7 +74,7 @@ object Torrents {
                             is AddTorrentAlert -> {
                                 val h = a.handle(); val hx = try { h.infoHash().toHex() } catch (_: Throwable) { "" }
                                 synchronized(items) {
-                                    val found = items.firstOrNull { x -> x.handle == null && (x.key.equals(hx, true) || x.name == h.name()) }
+                                    val found = items.firstOrNull { x -> x.handle == null && (x.key.equals(hx, true)) }
                                     if (found != null) { found.handle = h; if (found.paused) h.pause() }
                                 }
                                 tick.value = tick.value + 1
