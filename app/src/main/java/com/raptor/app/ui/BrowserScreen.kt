@@ -277,11 +277,12 @@ private fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
 @Composable
 private fun MarksSheet(t: Tab) {
     var v by remember { mutableIntStateOf(0) }
+    val marks = remember(v) { History.bookmarks() }
     AlertDialog(onDismissRequest = { BrowserUi.showMarks.value = false }, containerColor = CardC,
         title = { Text("★ Bookmarks", color = TextC, fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(remember(v) { History.bookmarks() }) { b ->
+                items(marks) { b ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Bg).clickable { BrowserUi.showMarks.value = false; t.web.loadUrl(b.url) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(b.title, color = TextC, fontSize = 14.sp, maxLines = 1); Text(pretty(b.url), color = Dim, fontSize = 11.sp, maxLines = 1) }
                         SmallBtn("✕", Dim) { History.toggle(b.url, b.title); v++ }
