@@ -71,7 +71,14 @@ object Torrents {
                     override fun types(): IntArray? = null
                     override fun alert(a: Alert<*>) {
                         when (a) {
-                            is AddTorrentAlert -> { val h = a.handle(); synchronized(items) { items.firstOrNull { it.handle == null && (it.name == h.name() || it.key.equals(h.infoHash().toHex(), true)) || it.key.equals(h.infoHash().toHex(), true) }?.let { it.handle = h; if (it.paused) h.pause() } }; tick.value++ }
+                            is AddTorrentAlert -> {
+                                val h = a.handle(); val hx = try { h.infoHash().toHex() } catch (_: Throwable) { "" }
+                                synchronized(items) {
+                                    val found = items.firstOrNull { x -> x.handle == null && (x.key.equals(hx, true) || x.name == h.name()) }
+                                    if (found != null) { found.handle = h; if (found.paused) h.pause() }
+                                }
+                                tick.value = tick.value + 1
+                            }
                             is TorrentFinishedAlert -> onFinished(a.handle())
                             else -> {}
                         }
@@ -96,7 +103,7 @@ object Torrents {
         val name = Regex("[?&]dn=([^&]+)").find(m)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") } ?: "Torrent ${key.take(8)}"
         if (!resumeOnly) synchronized(items) { items += Item(key, m, name) }
         s.download(m, dir(app), org.libtorrent4j.TorrentFlags.AUTO_MANAGED)
-        save(); tick.value++; DownloadService.update(app)
+        save(); tick.value = tick.value + 1; DownloadService.update(app)
     }
 
     fun addFile(bytes: ByteArray, resumeOnly: Boolean = false, keyIn: String? = null) {
@@ -109,7 +116,7 @@ object Torrents {
             synchronized(items) { items += Item(key, "file:$key", ti.name()) }
         }
         s.download(ti, dir(app))
-        save(); tick.value++; DownloadService.update(app)
+        save(); tick.value = tick.value + 1; DownloadService.update(app)
     }
 
     fun list(): List<Item> = synchronized(items) { items.toList() }
@@ -117,14 +124,14 @@ object Torrents {
     fun activeCount() = if (!::app.isInitialized) 0 else list().count { !it.finished && !it.paused }
     fun totalSpeed(): Long = list().sumOf { (status(it)?.downloadPayloadRate() ?: 0).toLong() }
 
-    fun pause(i: Item) { i.paused = true; try { i.handle?.pause() } catch (_: Throwable) { }; save(); tick.value++ }
-    fun resume(i: Item) { i.paused = false; try { i.handle?.resume() } catch (_: Throwable) { }; save(); tick.value++; DownloadService.update(app) }
+    fun pause(i: Item) { i.paused = true; try { i.handle?.pause() } catch (_: Throwable) { }; save(); tick.value = tick.value + 1 }
+    fun resume(i: Item) { i.paused = false; try { i.handle?.resume() } catch (_: Throwable) { }; save(); tick.value = tick.value + 1; DownloadService.update(app) }
 
     fun remove(i: Item, deleteFiles: Boolean) {
-        try { i.handle?.let { h -> if (deleteFiles) session?.remove(h, org.libtorrent4j.swig.libtorrent.getDelete_files()) else session?.remove(h) } } catch (_: Throwable) { try { i.handle?.let { session?.remove(it) } } catch (_: Throwable) { } }
+        try { i.handle?.let { h -> if (deleteFiles) session?.remove(h, org.libtorrent4j.SessionHandle.DELETE_FILES) else session?.remove(h) } } catch (_: Throwable) { try { i.handle?.let { session?.remove(it) } } catch (_: Throwable) { } }
         synchronized(items) { items.remove(i) }
         File(app.filesDir, "torrents/${i.key}.torrent").delete()
-        save(); tick.value++
+        save(); tick.value = tick.value + 1
     }
 
     /** Files inside the torrent (name, size, wanted). */
@@ -135,13 +142,13 @@ object Torrents {
     } catch (_: Throwable) { emptyList() }
 
     fun setWanted(i: Item, index: Int, want: Boolean) = try {
-        val h = i.handle!!; val pr = h.filePriorities(); pr[index] = if (want) Priority.DEFAULT else Priority.IGNORE; h.prioritizeFiles(pr); tick.value++
+        val h = i.handle!!; val pr = h.filePriorities(); pr[index] = if (want) Priority.DEFAULT else Priority.IGNORE; h.prioritizeFiles(pr); tick.value = tick.value + 1
     } catch (_: Throwable) { }
 
     private fun onFinished(h: TorrentHandle) {
         val it = synchronized(items) { items.firstOrNull { x -> x.handle == h } } ?: return
         if (it.finished) return
-        it.finished = true; save(); tick.value++
+        it.finished = true; save(); tick.value = tick.value + 1
         Notify.show(app, it.key.hashCode(), "✅ Torrent mukammal", it.name)
         if (autoMove) scope.launch { moveToDownloads(it) }
     }
@@ -157,7 +164,7 @@ object Torrents {
             session?.remove(h)
             for (k in 0 until fs.numFiles()) File(base, fs.filePath(k)).delete()
             File(base, ti.name()).deleteRecursively()
-            i.moved = true; i.handle = null; save(); tick.value++
+            i.moved = true; i.handle = null; save(); tick.value = tick.value + 1
         } catch (e: Throwable) { i.error = "Move nahi hua: ${e.message}" }
     }
 
@@ -182,6 +189,6 @@ object Torrents {
                 } catch (e: Throwable) { it.error = e.message ?: "error" }
             }
         } catch (_: Exception) { }
-        tick.value++
+        tick.value = tick.value + 1
     }
 }

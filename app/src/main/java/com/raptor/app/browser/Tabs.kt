@@ -25,6 +25,7 @@ class Tab(ctx: Context, startUrl: String, private val onDownloadAsk: (String, St
     val url = mutableStateOf(startUrl)
     val progress = mutableStateOf(0)
     val media = mutableStateListOf<Sniffer.Media>()
+    private val first = startUrl
     val web: WebView = make(ctx)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -40,14 +41,14 @@ class Tab(ctx: Context, startUrl: String, private val onDownloadAsk: (String, St
             @JavascriptInterface fun found(u: String) { post { add(Sniffer.check(u, null, this@apply.url ?: "")) } }
         }, "RaptorJS")
         webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView, u: String, favicon: Bitmap?) { url.value = u; if (media.isNotEmpty() && !sameSite(u)) media.clear() }
+            override fun onPageStarted(view: WebView, u: String, favicon: Bitmap?) { this@Tab.url.value = u; if (media.isNotEmpty() && !sameSite(u)) media.clear() }
             override fun onPageFinished(view: WebView, u: String) {
-                url.value = u; title.value = view.title ?: u; History.add(u, view.title ?: "")
+                this@Tab.url.value = u; this@Tab.title.value = view.title ?: u; History.add(u, view.title ?: "")
                 view.evaluateJavascript(Sniffer.JS, null)
                 view.postDelayed({ view.evaluateJavascript(Sniffer.JS, null) }, 2500)
             }
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-                val m = Sniffer.check(req.url.toString(), null, url.value)
+                val m = Sniffer.check(req.url.toString(), null, this@Tab.url.value)
                 if (m != null) view.post { add(m) }
                 return null
             }
@@ -57,11 +58,11 @@ class Tab(ctx: Context, startUrl: String, private val onDownloadAsk: (String, St
             }
         }
         webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, p: Int) { progress.value = p; if (p > 60) view.evaluateJavascript(Sniffer.JS, null) }
-            override fun onReceivedTitle(view: WebView, t: String?) { title.value = t ?: "" }
+            override fun onProgressChanged(view: WebView, p: Int) { this@Tab.progress.value = p; if (p > 60) view.evaluateJavascript(Sniffer.JS, null) }
+            override fun onReceivedTitle(view: WebView, t: String?) { this@Tab.title.value = t ?: "" }
         }
         setDownloadListener { u, ua, cd, mime, _ -> onDownloadAsk(u, URLUtil.guessFileName(u, cd, mime), ua ?: Net.UA) }
-        loadUrl(startUrl)
+        loadUrl(first)
     }
 
     private fun sameSite(u: String) = try { java.net.URI(u).host == java.net.URI(url.value).host } catch (_: Exception) { false }

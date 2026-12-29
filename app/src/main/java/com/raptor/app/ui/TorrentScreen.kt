@@ -39,7 +39,7 @@ fun TorrentScreen() {
         if (u != null) try { Torrents.addFile(ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }); Ui.toast.value = "Torrent add ho gaya" } catch (e: Exception) { Ui.toast.value = e.message ?: "error" }
     }
     // refresh every second while visible
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); Torrents.tick.value++ } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); Torrents.tick.value = Torrents.tick.value + 1 } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Card {
             OutlinedTextField(magnet, { magnet = it }, label = { Text("🧲 Magnet link paste karein") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
@@ -49,7 +49,7 @@ fun TorrentScreen() {
             }
             Text("⚙ Max seeds mode: 600 connections · DHT · PEX · LSD · 12 extra trackers", color = Dim, fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(Torrents.autoMove, { Torrents.autoMove = it; Torrents.tick.value++ }, colors = CheckboxDefaults.colors(checkedColor = Cyan))
+                Checkbox(Torrents.autoMove, { Torrents.autoMove = it; Torrents.tick.value = Torrents.tick.value + 1 }, colors = CheckboxDefaults.colors(checkedColor = Cyan))
                 Text("Mukammal hone par Download/Raptor/Torrents mein le jao", color = TextC, fontSize = 12.sp)
             }
         }
