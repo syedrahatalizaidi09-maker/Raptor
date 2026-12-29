@@ -75,5 +75,5 @@ dependencies {
     implementation("org.libtorrent4j:libtorrent4j-android-arm:$lt")
 
     // YouTube links
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:dev-SNAPSHOT")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.8")
 }
