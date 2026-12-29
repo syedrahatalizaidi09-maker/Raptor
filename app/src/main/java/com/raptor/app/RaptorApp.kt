@@ -8,6 +8,7 @@ import com.raptor.app.torrent.Torrents
 class RaptorApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.raptor.app.browser.BrowserPrefs.init(this)
         History.init(this)
         Downloads.init(this)
         Torrents.init(this)

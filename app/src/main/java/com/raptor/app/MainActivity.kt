@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         val link = shared?.let { Regex("(https?://\\S+|magnet:\\S+)").find(it)?.value }
-        if (link != null) pending.value = link
+        if (link != null) pending.value = if (i.getBooleanExtra("browse", false)) "browse:$link" else link
     }
 
     companion object { val pending = mutableStateOf<String?>(null) }
@@ -88,6 +88,7 @@ fun Root(finishApp: () -> Unit) {
         val p = pend ?: return@LaunchedEffect
         MainActivity.pending.value = null
         when {
+            p.startsWith("browse:") -> openUrl(p.removePrefix("browse:"))
             p.startsWith("magnet:") -> { try { com.raptor.app.torrent.Torrents.addMagnet(p); Ui.tab.value = 4 } catch (e: Exception) { Ui.toast.value = e.message ?: "" } }
             com.raptor.app.social.YouTube.isYouTube(p) -> { Ui.tab.value = 2; Ui.yt.value = p to defaultHeaders() }
             else -> openUrl(p)
@@ -98,7 +99,11 @@ fun Root(finishApp: () -> Unit) {
     BackHandler {
         val t = Tabs.cur()
         when {
+            Tabs.fullView.value != null -> Tabs.exitFull()
+            Tabs.longPress.value != null -> Tabs.longPress.value = null
             proxy -> proxy = false
+            BrowserUi.find.value -> { Tabs.cur()?.web?.clearMatches(); BrowserUi.find.value = false }
+            BrowserUi.showMenu.value -> BrowserUi.showMenu.value = false
             BrowserUi.showMedia.value -> BrowserUi.showMedia.value = false
             BrowserUi.showTabs.value -> BrowserUi.showTabs.value = false
             overlay.isNotEmpty() -> overlay = ""
@@ -118,10 +123,12 @@ fun Root(finishApp: () -> Unit) {
             Text("RAPTOR", color = Cyan, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 2.sp)
             if (speed > 0) Text("  ⬇ ${Notify.human(speed)}/s", color = Green, fontSize = 11.sp)
             Box(Modifier.weight(1f))
-            val on = st.phase == RaptorVpn.Phase.ON
-            val busy = st.phase == RaptorVpn.Phase.FINDING || st.phase == RaptorVpn.Phase.CONNECTING
+            val fp by com.raptor.app.proxy.FreeProxy.state.collectAsState()
+            val on = com.raptor.app.proxy.Rx9.isOn
+            val busy = st.phase == RaptorVpn.Phase.FINDING || st.phase == RaptorVpn.Phase.CONNECTING || fp.phase == com.raptor.app.proxy.FreeProxy.Phase.FINDING
+            val ccOn = if (fp.phase == com.raptor.app.proxy.FreeProxy.Phase.ON) fp.country else st.country
             Box(Modifier.clip(RoundedCornerShape(50)).border(1.dp, if (on) Green else if (busy) Amber else Line, RoundedCornerShape(50)).clickable { proxy = true }.padding(horizontal = 10.dp, vertical = 5.dp)) {
-                Text("🛡 RX9 · " + if (on) "${st.country.takeIf { it != "AUTO" } ?: "ON"} ON" else if (busy) "…" else "OFF", color = if (on) Green else if (busy) Amber else Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("🛡 RX9 · " + if (on) "${ccOn.takeIf { it != "AUTO" } ?: "ON"} ON" else if (busy) "…" else "OFF", color = if (on) Green else if (busy) Amber else Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             SmallBtn("⚡") { overlay = "speed" }
             SmallBtn("⚙") { overlay = "settings" }
@@ -153,5 +160,15 @@ fun Root(finishApp: () -> Unit) {
         }
     }
     AskDialog(); HlsDialog(); YouTubeDialog()
+    // full-screen web video (YouTube/FB player full-screen button)
+    val fv = Tabs.fullView.value
+    val act = ctx as? android.app.Activity
+    LaunchedEffect(fv != null) {
+        act?.requestedOrientation = if (fv != null) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        act?.window?.let { w -> val c = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+            if (fv != null) { c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
+    if (fv != null) androidx.compose.runtime.key(fv.first) { androidx.compose.ui.viewinterop.AndroidView(factory = { _ -> (fv.first.parent as? android.view.ViewGroup)?.removeView(fv.first); android.widget.FrameLayout(ctx).apply { setBackgroundColor(android.graphics.Color.BLACK); addView(fv.first) } },
+        modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) }
     if (proxy) ProxySheet { proxy = false }
 }

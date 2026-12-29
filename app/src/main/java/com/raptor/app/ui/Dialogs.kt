@@ -73,7 +73,7 @@ fun AskDialog() {
                 OutlinedTextField(name, { name = it }, label = { Text("File ka naam") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Size: $size", color = Dim, fontSize = 12.sp)
                 if (a.note.isNotBlank()) Text(a.note, color = Dim, fontSize = 12.sp)
-                if (RaptorVpn.isOn) Text("🛡 RX9 proxy ke zariye download hoga", color = Green, fontSize = 12.sp)
+                if (com.raptor.app.proxy.Rx9.isOn) Text("🛡 RX9 proxy ke zariye download hoga", color = Green, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = { Downloads.add(a.url, name, a.headers, a.kind, a.audioUrl, startNow = true); Ui.ask.value = null; Ui.toast.value = "Download shuru" }) { Text("Abhi download", color = Cyan, fontWeight = FontWeight.Bold) } },

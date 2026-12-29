@@ -52,7 +52,13 @@ import com.raptor.app.player.PlayerActivity
 import com.raptor.app.player.PlayerHolder
 import com.raptor.app.proxy.Countries
 import com.raptor.app.proxy.RaptorVpn
-import com.raptor.app.proxy.VgCountry
+import com.raptor.app.proxy.FreeProxy
+import com.raptor.app.proxy.Rx9
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import com.raptor.app.proxy.VpnGate
 import com.raptor.app.speed.SpeedTest
 import kotlinx.coroutines.launch
@@ -130,7 +136,7 @@ fun SpeedScreen(onClose: () -> Unit) {
         Card {
             Text("Surfing vs Downloading", color = TextC, fontWeight = FontWeight.Bold)
             Text("• Surfing (pages, social): ping (ms) zyada ahem hai — kam ping = page jaldi khulta hai.\n• Downloading: Mbps ahem hai. 8 Mbps = 1 MB/second. Raptor ek file ko 16 hisson mein laata hai, is liye wo is speed ke qareeb pohanchta hai.\n• Proxy ON ho to speed server par depend karti hai — test proxy ke andar se hota hai.", color = Dim, fontSize = 12.sp)
-            if (RaptorVpn.isOn) Text("🛡 Abhi RX9 proxy ON hai — yeh speed proxy ke zariye hai.", color = Green, fontSize = 12.sp)
+            if (com.raptor.app.proxy.Rx9.isOn) Text("🛡 Abhi RX9 proxy ON hai — yeh speed proxy ke zariye hai.", color = Green, fontSize = 12.sp)
         }
     }
 }
@@ -184,7 +190,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             Text("Background", color = TextC, fontWeight = FontWeight.Bold)
             Text("Downloads/torrents chalte waqt notification nazar aati hai — is se Android app ko band nahi karta. Kuch phones (Xiaomi, Oppo, Vivo) par Settings › Battery › Raptor › 'No restrictions' karein.", color = Dim, fontSize = 12.sp)
         }
-        Card { Text("Raptor v1.0 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
+        Card { Text("Raptor v1.1 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
     }
 }
 
@@ -193,44 +199,68 @@ fun SettingsScreen(onClose: () -> Unit) {
 fun ProxySheet(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val st by RaptorVpn.state.collectAsState()
+    val fp by FreeProxy.state.collectAsState()
+    val sp = remember { RaptorVpn.prefs(ctx) }
+    var mode by remember { mutableStateOf(sp.getString("mode", "fast") ?: "fast") }
     var cc by remember { mutableStateOf(RaptorVpn.country(ctx)) }
-    var list by remember { mutableStateOf<List<VgCountry>?>(null) }
+    var secure by remember { mutableStateOf<Map<String, Int>?>(null) }
     var q by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { list = try { VpnGate.countries(VpnGate.load(ctx.cacheDir)) } catch (_: Exception) { emptyList() } }
+    LaunchedEffect(mode) { if (mode == "secure" && secure == null) secure = try { VpnGate.countries(VpnGate.load(ctx.cacheDir)).associate { it.code to it.count } } catch (_: Exception) { emptyMap() } }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) RaptorVpn.send(ctx, RaptorVpn.ACTION_CONNECT) else Ui.toast.value = "Ijazat nahi mili"
     }
-    fun connect() { val i = VpnService.prepare(ctx); if (i != null) perm.launch(i) else RaptorVpn.send(ctx, RaptorVpn.ACTION_CONNECT) }
+    fun connect() {
+        RaptorVpn.setCountry(ctx, cc)
+        if (mode == "fast") { if (st.phase != RaptorVpn.Phase.OFF) RaptorVpn.send(ctx, RaptorVpn.ACTION_DISCONNECT); FreeProxy.connect(ctx, cc) }
+        else { FreeProxy.off(); val i = VpnService.prepare(ctx); if (i != null) perm.launch(i) else RaptorVpn.send(ctx, RaptorVpn.ACTION_CONNECT) }
+    }
+    fun disconnect() { FreeProxy.off(); if (st.phase != RaptorVpn.Phase.OFF) RaptorVpn.send(ctx, RaptorVpn.ACTION_DISCONNECT) }
+    val busy = fp.phase == FreeProxy.Phase.FINDING || st.phase == RaptorVpn.Phase.FINDING || st.phase == RaptorVpn.Phase.CONNECTING
+    val on = Rx9.isOn
 
     AlertDialog(onDismissRequest = onClose, containerColor = CardC,
         title = { Text("🛡 RX9 proxy (sirf Raptor ke liye)", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val (txt, col) = when (st.phase) {
-                    RaptorVpn.Phase.ON -> "✅ ON · ${Countries.flagOf(st.country)} ${Countries.nameOf(st.country)} · ${st.ping} ms" to Green
-                    RaptorVpn.Phase.FINDING -> "🔎 Server dhoond rahi hun… ${st.message}" to Amber
-                    RaptorVpn.Phase.CONNECTING -> "⏳ Connect ho raha hai… ${st.message}" to Amber
-                    RaptorVpn.Phase.ERROR -> "❌ ${st.message}" to Red
+                Row {
+                    Chip("⚡ Fast · har mulk", mode == "fast") { mode = "fast"; sp.edit().putString("mode", "fast").apply() }
+                    Chip("🔒 Secure · VPN", mode == "secure", Violet) { mode = "secure"; sp.edit().putString("mode", "secure").apply() }
+                }
+                Text(if (mode == "fast") "Free proxy — duniya ka koi bhi mulk. Blocked sites kholne ke liye. VPN ijazat nahi chahiye." else "Encrypted VPN Gate server — zyada mehfooz, lekin kam mulk (sirf jahan server hain).", color = Dim, fontSize = 11.sp)
+                val (txt, col) = when {
+                    fp.phase == FreeProxy.Phase.ON -> "✅ ON (Fast) · ${Countries.flagOf(fp.country)} ${Countries.nameOf(fp.country)} · ${fp.proxy?.typeLabel} ${fp.proxy?.latencyMs} ms · ${fp.index + 1}/${fp.found}" to Green
+                    st.phase == RaptorVpn.Phase.ON -> "✅ ON (Secure) · ${Countries.flagOf(st.country)} ${Countries.nameOf(st.country)} · ${st.ping} ms" to Green
+                    fp.phase == FreeProxy.Phase.FINDING -> "🔎 ${fp.message}" to Amber
+                    st.phase == RaptorVpn.Phase.FINDING || st.phase == RaptorVpn.Phase.CONNECTING -> "⏳ ${st.message.ifBlank { "Connect ho raha hai…" }}" to Amber
+                    fp.phase == FreeProxy.Phase.ERROR -> "❌ ${fp.message}" to Red
+                    st.phase == RaptorVpn.Phase.ERROR -> "❌ ${st.message}" to Red
                     else -> "OFF — Raptor seedha internet use kar raha hai" to Dim
                 }
                 Text(txt, color = col, fontSize = 13.sp)
-                if (st.phase == RaptorVpn.Phase.ON) Text("Data: ${Notify.human(st.bytes)} · Sirf Raptor ka traffic proxy se jata hai, baqi apps normal.", color = Dim, fontSize = 11.sp)
-                OutlinedTextField(q, { q = it }, label = { Text("Mulk dhoondein") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                    item { Chip("🌐 Auto (sab se tez)", cc == Countries.AUTO) { cc = Countries.AUTO; RaptorVpn.setCountry(ctx, cc) } }
-                    if (list == null) item { CircularProgressIndicator(color = Cyan) }
-                    items(list.orEmpty().filter { q.isBlank() || it.name.contains(q, true) }) { c ->
-                        Chip("${Countries.flagOf(c.code)} ${c.name} (${c.count})", cc == c.code) { cc = c.code; RaptorVpn.setCountry(ctx, cc) }
+                OutlinedTextField(q, { q = it }, label = { Text("🔍 Mulk dhoondein (${Countries.all.size} mulk)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val sel = Countries.nameOf(cc)
+                Text("Chuna hua: ${Countries.flagOf(cc)} $sel", color = Cyan, fontSize = 12.sp)
+                LazyColumn(Modifier.heightIn(max = 250.dp)) {
+                    val world = listOf(com.raptor.app.proxy.Country(Countries.AUTO, "Auto (sab se tez)")) + Countries.popular + Countries.all.filter { it.code !in Countries.popularCodes }
+                    val shown = world.filter { q.isBlank() || it.name.contains(q, true) || it.code.equals(q, true) }
+                    items(shown, key = { it.code + (if (it in Countries.popular) "p" else "") }) { c ->
+                        val n = secure?.get(c.code)
+                        val usable = mode == "fast" || c.code == Countries.AUTO || secure == null || (n ?: 0) > 0
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (cc == c.code) Color(0xFF22304F) else Color.Transparent)
+                            .clickable { if (usable) cc = c.code else Ui.toast.value = "Is mulk ka Secure server nahi — '⚡ Fast' mode chunein" }.padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${c.flag}  ${c.name}", color = if (usable) TextC else Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            if (mode == "secure" && n != null && n > 0) Text("$n server", color = Violet, fontSize = 11.sp)
+                        }
                     }
-                    if (list?.isEmpty() == true) item { Text("Server list nahi aayi — internet check karein.", color = Red, fontSize = 12.sp) }
                 }
+                if (mode == "secure" && secure?.isEmpty() == true) Text("VPN Gate ki list nahi aayi (shayad aap ke mulk mein block hai). '⚡ Fast' mode use karein.", color = Red, fontSize = 12.sp)
             }
         },
         confirmButton = {
             Row {
-                if (st.phase == RaptorVpn.Phase.ON) TextButton(onClick = { RaptorVpn.send(ctx, RaptorVpn.ACTION_NEXT) }) { Text("Agla server", color = Amber) }
-                if (st.phase == RaptorVpn.Phase.OFF || st.phase == RaptorVpn.Phase.ERROR) TextButton(onClick = { connect() }) { Text("Connect", color = Cyan, fontWeight = FontWeight.Bold) }
-                else TextButton(onClick = { RaptorVpn.send(ctx, RaptorVpn.ACTION_DISCONNECT) }) { Text("Band karein", color = Red) }
+                if (on) TextButton(onClick = { if (FreeProxy.isOn) FreeProxy.next(ctx) else RaptorVpn.send(ctx, RaptorVpn.ACTION_NEXT) }) { Text("Agla server", color = Amber) }
+                if (on || busy) TextButton(onClick = { disconnect() }) { Text("Band", color = Red) }
+                TextButton(onClick = { connect() }) { Text(if (on) "Badlein" else "Connect", color = Cyan, fontWeight = FontWeight.Bold) }
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Theek", color = Dim) } })

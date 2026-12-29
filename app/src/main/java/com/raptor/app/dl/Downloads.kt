@@ -126,7 +126,7 @@ object Downloads {
     private fun start(d: Dl) {
         synchronized(lock) {
             if (jobs[d.id]?.isActive == true) return
-            d.status = RUNNING; d.error = ""; d.proxy = RaptorVpn.isOn; d.lastDone = d.done.get()
+            d.status = RUNNING; d.error = ""; d.proxy = com.raptor.app.proxy.Rx9.isOn; d.lastDone = d.done.get()
             jobs[d.id] = scope.launch {
                 try {
                     when (d.kind) { "hls" -> Hls.run(app, d); "yt" -> runYt(d); else -> runHttp(d) }

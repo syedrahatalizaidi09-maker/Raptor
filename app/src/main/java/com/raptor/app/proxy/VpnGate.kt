@@ -41,9 +41,9 @@ object VpnGate {
     @Volatile private var cache: List<VgServer> = emptyList()
     @Volatile private var cacheTime = 0L
 
-    private fun httpGet(url: String): String? = try {
+    private fun httpGet(url: String, via: java.net.Proxy? = null): String? = try {
         @Suppress("DEPRECATION")
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = (if (via != null) URL(url).openConnection(via) else URL(url).openConnection()) as HttpURLConnection
         c.connectTimeout = 12_000
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) RX9/1.1")
@@ -105,7 +105,16 @@ object VpnGate {
         val now = System.currentTimeMillis()
         if (!force && cache.isNotEmpty() && now - cacheTime < MAX_AGE_MS) return@coroutineScope cache
 
-        val texts = SOURCES.map { url -> async(Dispatchers.IO) { httpGet(url) } }.awaitAll()
+        var texts = SOURCES.map { url -> async(Dispatchers.IO) { httpGet(url) } }.awaitAll()
+        if (texts.all { it.isNullOrBlank() || parse(it).isEmpty() }) {
+            // vpngate.net is blocked in some countries (e.g. Pakistan): fetch the list through a free proxy instead
+            val px = try { ProxyFinder.findWorking(Countries.AUTO).take(4) } catch (_: Exception) { emptyList() }
+            for (p in px) {
+                val jp = FreeProxy.javaProxy(p)
+                val t = httpGet(SOURCES[0], jp) ?: httpGet(SOURCES[1], jp)
+                if (!t.isNullOrBlank() && parse(t).isNotEmpty()) { texts = listOf(t); break }
+            }
+        }
         val fresh = texts.filterNotNull().map { parse(it) }.maxByOrNull { it.size }.orEmpty()
         val file = File(cacheDir, CACHE_FILE)
         if (fresh.isNotEmpty()) {
