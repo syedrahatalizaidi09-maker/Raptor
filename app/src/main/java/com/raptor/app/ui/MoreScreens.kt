@@ -274,7 +274,7 @@ fun CrashDialog(text: String, onClose: () -> Unit) {
     androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = CardC,
         title = { Text("⚠ Raptor band ho gayi thi", color = Red, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
         text = {
-            androidx.compose.foundation.layout.Column(androidx.compose.foundation.layout.Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            androidx.compose.foundation.layout.Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 Text("Ye error report mujhe bhej dein taake main theek kar sakun:", color = Dim, fontSize = 13.sp)
                 Text(text.take(3000), color = TextC, fontSize = 11.sp)
             }
