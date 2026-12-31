@@ -49,7 +49,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         handle(intent)
-        setContent { RaptorTheme { Root(finishApp = { moveTaskToBack(true) }) } }
+        val crash = Crash.last(this)
+        setContent { RaptorTheme {
+            var showCrash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(crash) }
+            Root(finishApp = { moveTaskToBack(true) })
+            showCrash?.let { com.raptor.app.ui.CrashDialog(it) { Crash.clear(this@MainActivity); showCrash = null } }
+        } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }

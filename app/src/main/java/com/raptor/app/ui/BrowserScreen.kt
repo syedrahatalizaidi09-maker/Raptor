@@ -212,7 +212,7 @@ private fun MenuSheet(t: Tab, onHistory: () -> Unit) {
         title = { Text("Browser ${if (v >= 0) "" else ""}", color = TextC, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Tile("＋", "Naya tab") { close(); Tabs.open(ctx, Tabs.HOME, ::askFromBrowser) }
                     Tile("🕶", "Incognito") { close(); Tabs.open(ctx, Tabs.HOME, ::askFromBrowser, incognito = true); Ui.toast.value = "Incognito: history save nahi hogi" }
                     Tile("🕘", "History") { close(); onHistory() }
@@ -232,9 +232,11 @@ private fun MenuSheet(t: Tab, onHistory: () -> Unit) {
                     Tile("📌", "Home screen") {
                         close()
                         val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(t.url.value)).putExtra("browse", true)
-                        val sc = ShortcutInfoCompat.Builder(ctx, "web" + t.url.value.hashCode()).setShortLabel(t.title.value.ifBlank { pretty(t.url.value) }.take(20))
-                            .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)).setIntent(i).build()
-                        if (!ShortcutManagerCompat.requestPinShortcut(ctx, sc, null)) Ui.toast.value = "Ye launcher shortcut nahi leta"
+                        try {
+                            val sc = ShortcutInfoCompat.Builder(ctx, "web" + t.url.value.hashCode()).setShortLabel(t.title.value.ifBlank { pretty(t.url.value) }.take(20))
+                                .setIcon(IconCompat.createWithResource(ctx, R.mipmap.ic_launcher)).setIntent(i).build()
+                            if (!ShortcutManagerCompat.requestPinShortcut(ctx, sc, null)) Ui.toast.value = "Ye launcher shortcut nahi leta"
+                        } catch (e: Exception) { Ui.toast.value = "Shortcut nahi bana" }
                     }
                     Tile("🧭", "Doosre browser mein") { close(); try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(t.url.value))) } catch (_: Exception) { } }
                     Tile("🧹", "Cookies/cache saaf") {
@@ -262,8 +264,8 @@ private fun MenuSheet(t: Tab, onHistory: () -> Unit) {
 
 @Composable
 private fun Tile(icon: String, label: String, onClick: () -> Unit) {
-    Column(Modifier.width(84.dp).clip(RoundedCornerShape(12.dp)).background(Bg).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(icon, fontSize = 20.sp, color = TextC); Text(label, color = TextC, fontSize = 11.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(icon, fontSize = 20.sp, color = Cyan, modifier = Modifier.width(38.dp)); Text(label, color = TextC, fontSize = 16.sp)
     }
 }
 

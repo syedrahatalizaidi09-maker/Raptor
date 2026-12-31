@@ -190,7 +190,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             Text("Background", color = TextC, fontWeight = FontWeight.Bold)
             Text("Downloads/torrents chalte waqt notification nazar aati hai — is se Android app ko band nahi karta. Kuch phones (Xiaomi, Oppo, Vivo) par Settings › Battery › Raptor › 'No restrictions' karein.", color = Dim, fontSize = 12.sp)
         }
-        Card { Text("Raptor v1.2 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
+        Card { Text("Raptor v1.3 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
     }
 }
 
@@ -267,3 +267,20 @@ fun ProxySheet(onClose: () -> Unit) {
 }
 
 @Suppress("unused") private fun tabsN() = Tabs.tabs.size
+
+@Composable
+fun CrashDialog(text: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = CardC,
+        title = { Text("⚠ Raptor band ho gayi thi", color = Red, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+        text = {
+            androidx.compose.foundation.layout.Column(androidx.compose.foundation.layout.Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Text("Ye error report mujhe bhej dein taake main theek kar sakun:", color = Dim, fontSize = 13.sp)
+                Text(text.take(3000), color = TextC, fontSize = 11.sp)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("crash", text)); Ui.toast.value = "Copy ho gaya — mujhe paste kar dein"
+        }) { Text("📋 Copy", color = Cyan) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Theek", color = Dim) } })
+}
