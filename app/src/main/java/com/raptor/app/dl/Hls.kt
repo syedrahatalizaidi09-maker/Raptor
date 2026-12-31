@@ -43,6 +43,16 @@ object Hls {
         return out.distinctBy { it.url }.sortedByDescending { it.bandwidth }
     }
 
+    /** Total seconds of a media playlist (sum of #EXTINF). 0 if unknown. */
+    fun duration(url: String, headers: Map<String, String>): Double = try {
+        var t = get(url, headers)
+        if (t.contains("#EXT-X-STREAM-INF")) { val v = variants(url, headers).firstOrNull(); if (v != null) t = get(v.url, headers) }
+        Regex("#EXTINF:([0-9.]+)").findAll(t).sumOf { it.groupValues[1].toDoubleOrNull() ?: 0.0 }
+    } catch (_: Exception) { 0.0 }
+
+    /** Estimated bytes for a variant: bandwidth(bits/s) x duration / 8. 0 if unknown. */
+    fun estimateSize(v: Variant, durationSec: Double): Long = if (v.bandwidth > 0 && durationSec > 0) (v.bandwidth * durationSec / 8).toLong() else 0L
+
     private class Seg(val url: String, val keyUrl: String?, val iv: ByteArray?, val seq: Long)
 
     suspend fun run(ctx: Context, d: Dl) {

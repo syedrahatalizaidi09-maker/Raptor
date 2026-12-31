@@ -81,12 +81,13 @@ class Tab(ctx: Context, startUrl: String, val incognito: Boolean, private val on
                 this@Tab.url.value = u; this@Tab.title.value = view.title ?: u; canBack.value = view.canGoBack()
                 if (!incognito) History.add(u, view.title ?: "")
                 try { root.isRefreshing = false } catch (_: Throwable) { }
+                if (BrowserPrefs.adBlock) view.evaluateJavascript(AdBlock.HIDE_JS, null)
                 view.evaluateJavascript(Sniffer.JS, null)
-                view.postDelayed({ view.evaluateJavascript(Sniffer.JS, null) }, 2500)
+                view.postDelayed({ if (BrowserPrefs.adBlock) view.evaluateJavascript(AdBlock.HIDE_JS, null); view.evaluateJavascript(Sniffer.JS, null) }, 2500)
             }
             override fun doUpdateVisitedHistory(view: WebView, u: String, isReload: Boolean) { this@Tab.url.value = u; canBack.value = view.canGoBack() }
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-                if (BrowserPrefs.adBlock && !req.isForMainFrame && AdBlock.isAd(req.url.host)) { AdBlock.blocked++; return AdBlock.empty() }
+                if (BrowserPrefs.adBlock && !req.isForMainFrame && AdBlock.isAdUrl(req.url.toString(), req.url.host)) { AdBlock.blocked++; return AdBlock.empty() }
                 val m = Sniffer.check(req.url.toString(), null, this@Tab.url.value)
                 if (m != null) view.post { add(m) }
                 return null

@@ -190,7 +190,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             Text("Background", color = TextC, fontWeight = FontWeight.Bold)
             Text("Downloads/torrents chalte waqt notification nazar aati hai — is se Android app ko band nahi karta. Kuch phones (Xiaomi, Oppo, Vivo) par Settings › Battery › Raptor › 'No restrictions' karein.", color = Dim, fontSize = 12.sp)
         }
-        Card { Text("Raptor v1.1 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
+        Card { Text("Raptor v1.2 · RX9 proxy built-in", color = Dim, fontSize = 11.sp) }
     }
 }
 

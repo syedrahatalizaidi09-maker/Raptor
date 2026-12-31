@@ -133,9 +133,10 @@ fun BrowserScreen(onHistory: () -> Unit) {
 
             val yt = YouTube.isYouTube(t.url.value) && (t.url.value.contains("watch") || t.url.value.contains("shorts") || t.url.value.contains("youtu.be"))
             val n = t.media.size + if (yt) 1 else 0
-            if (n > 0 && !focused) {
-                Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).clip(RoundedCornerShape(50)).background(Cyan).clickable { BrowserUi.showMedia.value = true }.padding(horizontal = 20.dp, vertical = 13.dp)) {
-                    Text("⬇ $n", color = Color(0xFF062029), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (!focused) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(18.dp).clip(RoundedCornerShape(50)).background(if (n > 0) Cyan else CardC)
+                    .border(if (n > 0) 0.dp else 1.dp, Line, RoundedCornerShape(50)).clickable { BrowserUi.showMedia.value = true }.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    Text(if (n > 0) "⬇  $n" else "⬇", color = if (n > 0) Color(0xFF062029) else TextC, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (BrowserUi.find.value) FindBar(t, Modifier.align(Alignment.BottomCenter))
@@ -320,26 +321,93 @@ private fun LongPressSheet() {
         }, confirmButton = { TextButton(onClick = { close() }) { Text("Band", color = Dim) } })
 }
 
+data class Pick(val label: String, val url: String, val kind: String, val size: Long, val sub: String = "")
+
 @Composable
 private fun MediaSheet(t: Tab) {
+    val ctx = LocalContext.current
+    var picks by remember(t.id) { mutableStateOf<List<Pick>?>(null) }
+    var loading by remember(t.id) { mutableStateOf(true) }
+    val mediaKey = t.media.size
+    androidx.compose.runtime.LaunchedEffect(mediaKey, BrowserUi.showMedia.value) {
+        if (!BrowserUi.showMedia.value) return@LaunchedEffect
+        loading = true
+        picks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { resolve(t) }
+        loading = false
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { } }
+
     AlertDialog(onDismissRequest = { BrowserUi.showMedia.value = false }, containerColor = CardC,
-        title = { Text("⚡ Is page par mili files", color = Cyan, fontWeight = FontWeight.Bold) },
+        title = { Text("⬇  Download", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (YouTube.isYouTube(t.url.value)) item {
-                    MediaRow("▶", "YouTube — quality chunein", "720p, 1080p HD, sirf audio…") { BrowserUi.showMedia.value = false; Ui.yt.value = t.url.value to t.headersFor(t.url.value) }
+            LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(t.title.value.ifBlank { pretty(t.url.value) }, color = TextC, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 3)
+                    if (com.raptor.app.proxy.Rx9.isOn) Text("🛡 RX9 ON", color = Green, fontSize = 12.sp)
                 }
-                items(t.media.toList()) { m ->
-                    val icon = when (m.kind) { "hls" -> "📺"; "audio" -> "🎵"; else -> "🎬" }
-                    MediaRow(icon, m.label.ifBlank { "Video" }, m.url.take(70)) {
-                        BrowserUi.showMedia.value = false
-                        Ui.offer(Ask(m.url, if (m.kind == "hls") t.title.value.take(60) else "", t.headersFor(m.url), if (m.kind == "hls") "hls" else "http"))
+                if (YouTube.isYouTube(t.url.value)) item {
+                    Quality("▶ YouTube — qualities", "720p / 1080p HD / audio", Cyan) { BrowserUi.showMedia.value = false; Ui.yt.value = t.url.value to t.headersFor(t.url.value) }
+                }
+                when {
+                    loading -> item { Row(verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp)); Text("  Video buffer kar ke qualities nikaal raha hun…", color = Dim, fontSize = 14.sp) } }
+                    picks.isNullOrEmpty() && !YouTube.isYouTube(t.url.value) -> item {
+                        Text("Abhi koi video nahi mili.", color = Amber, fontSize = 15.sp)
+                        Text("Pehle page par video ▶ play karein (thoda chalne dein), phir ye button dobara dabayein.", color = Dim, fontSize = 13.sp)
+                        SmallBtn("🔄 Dobara dhoondo", Cyan) { t.web.evaluateJavascript(com.raptor.app.browser.Sniffer.JS, null); t.web.postDelayed({ t.web.evaluateJavascript(com.raptor.app.browser.Sniffer.JS, null) }, 1500) }
+                    }
+                    else -> items(picks ?: emptyList()) { p ->
+                        Quality(p.label, (if (p.size > 0) com.raptor.app.dl.Notify.human(p.size) else "size maloom nahi") + (if (p.sub.isNotBlank()) " · ${p.sub}" else ""),
+                            if (p.kind == "audio") Violet else TextC) {
+                            BrowserUi.showMedia.value = false
+                            val base = t.title.value.ifBlank { "video_${System.currentTimeMillis()/1000}" }.let { com.raptor.app.data.Storage.safeName(it) }.take(70)
+                            val ext = if (p.kind == "hls" || p.kind == "dash") "mp4" else p.url.substringBefore('?').substringAfterLast('.', "mp4").take(4)
+                            Ui.ask.value = Ask(p.url, "$base ${p.label}.$ext".replace("  ", " "), t.headersFor(p.url), if (p.kind == "hls") "hls" else "http")
+                        }
                     }
                 }
-                item { Text("Video nazar na aaye to pehle page par video play karein, phir ⬇ dabayein. Instagram/FB stories ke liye isi browser mein login karein.", color = Dim, fontSize = 11.sp) }
             }
-        }, confirmButton = { TextButton(onClick = { BrowserUi.showMedia.value = false }) { Text("Band", color = Dim) } })
+        }, confirmButton = { TextButton(onClick = { BrowserUi.showMedia.value = false }) { Text("Band", color = Dim, fontSize = 15.sp) } })
 }
+
+@Composable
+private fun Quality(label: String, size: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(label, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2); Text(size, color = Dim, fontSize = 13.sp) }
+        Text("⬇", color = Cyan, fontSize = 20.sp)
+    }
+}
+
+/** Turns the raw sniffed media into a clean quality list with sizes (HLS → variants). Runs off the UI thread. */
+private fun resolve(t: Tab): List<Pick> {
+    val out = mutableListOf<Pick>()
+    val seen = HashSet<String>()
+    for (m in t.media.toList()) {
+        val h = t.headersFor(m.url)
+        try {
+            when (m.kind) {
+                "hls" -> {
+                    val vars = com.raptor.app.dl.Hls.variants(m.url, h)
+                    if (vars.isEmpty()) { if (seen.add(m.url)) out += Pick("Stream", m.url, "hls", 0, "HLS") }
+                    else {
+                        val dur = try { com.raptor.app.dl.Hls.duration(m.url, h) } catch (_: Exception) { 0.0 }
+                        for (v in vars) if (seen.add(v.url)) out += Pick(v.label, v.url, "hls", com.raptor.app.dl.Hls.estimateSize(v, dur), "HD")
+                    }
+                }
+                "dash" -> if (seen.add(m.url)) out += Pick("Stream (DASH)", m.url, "dash", 0, "")
+                "audio" -> if (seen.add(m.url)) out += Pick("Audio", m.url, "audio", headSize(m.url, h))
+                else -> if (seen.add(m.url)) out += Pick(if (m.label.length > 2) m.label else "Video", m.url, "video", headSize(m.url, h))
+            }
+        } catch (_: Exception) { if (seen.add(m.url)) out += Pick(if (m.label.length > 2) m.label else "Video", m.url, m.kind, 0) }
+    }
+    // biggest first (the real video is usually the biggest), HLS qualities keep their order
+    return out.sortedByDescending { it.size }
+}
+
+private fun headSize(url: String, headers: Map<String, String>): Long = try {
+    com.raptor.app.data.Net.http.newCall(com.raptor.app.dl.Downloads.req(url, headers, "bytes=0-0")).execute().use { r ->
+        r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: r.body?.contentLength() ?: 0L
+    }
+} catch (_: Exception) { 0L }
 
 @Composable
 private fun TabsSheet() {

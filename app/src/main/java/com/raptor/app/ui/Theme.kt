@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +33,14 @@ val TextC = Color(0xFFF2F4FA); val Dim = Color(0xFF8D96B2)
 val Cyan = Color(0xFF22D3EE); val Violet = Color(0xFFA78BFA); val Green = Color(0xFF34D399); val Red = Color(0xFFF87171); val Amber = Color(0xFFFBBF24); val Pink = Color(0xFFF472B6)
 
 @Composable
-fun RaptorTheme(content: @Composable () -> Unit) = MaterialTheme(darkColorScheme(primary = Cyan, secondary = Violet, background = Bg, surface = CardC, onSurface = TextC, onBackground = TextC), content = content)
+fun RaptorTheme(content: @Composable () -> Unit) {
+    // Make ALL text ~18% bigger app-wide (user asked for a bigger, easy-to-read font).
+    val d = LocalDensity.current
+    val bigger = Density(d.density, (d.fontScale * 1.18f).coerceAtMost(1.5f))
+    MaterialTheme(darkColorScheme(primary = Cyan, secondary = Violet, background = Bg, surface = CardC, onSurface = TextC, onBackground = TextC)) {
+        CompositionLocalProvider(LocalDensity provides bigger, content = content)
+    }
+}
 
 @Composable
 fun Card(modifier: Modifier = Modifier, border: Color? = null, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
